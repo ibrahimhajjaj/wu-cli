@@ -2,7 +2,7 @@ import { Command } from "commander";
 import { runAction } from "../core/ipc.js";
 import { absoluteMediaPath, type SendResult } from "../core/actions.js";
 import { listMessagesForConfig, searchMessagesForConfig } from "../core/service.js";
-import { importMessagesJsonl } from "../core/import.js";
+import { importMessagesJsonl, importWhatsAppExport } from "../core/import.js";
 import { exportMessages } from "../core/export.js";
 import { shouldCollect } from "../core/constraints.js";
 import { loadConfig } from "../config/schema.js";
@@ -261,21 +261,32 @@ export function registerMessagesCommand(program: Command): void {
 
   messages
     .command("import <file>")
-    .description("Import messages from a jsonl export (see `wu messages export`)")
+    .description("Import wu JSONL or a WhatsApp Mac group transcript")
+    .option("--format <format>", "jsonl or whatsapp (.zip or .txt)", "jsonl")
+    .option("--chat <jid>", "Destination group JID for WhatsApp imports")
     .option(
       "--mode <mode>",
-      "Merge mode: merge (default - coalesce into existing rows without clobbering non-null fields) or skip (insert-only, never touch an existing row)",
-      "merge"
+      "JSONL: merge (default) or skip existing IDs. WhatsApp: skip only"
     )
     .option("--json", "Output as JSON")
-    .action((file: string, opts: { mode: string; json?: boolean }) => {
-      if (opts.mode !== "merge" && opts.mode !== "skip") {
+    .action((file: string, opts: { format: string; chat?: string; mode?: string; json?: boolean }) => {
+      if (opts.format !== "jsonl" && opts.format !== "whatsapp") {
+        console.error("Expected --format jsonl or whatsapp");
+        process.exit(EXIT_GENERAL_ERROR);
+      }
+      if (opts.format === "whatsapp" ? !opts.chat || opts.mode === "merge" : opts.chat !== undefined) {
+        console.error("--chat is required only for WhatsApp imports, which support skip mode only");
+        process.exit(EXIT_GENERAL_ERROR);
+      }
+      if (opts.mode !== undefined && opts.mode !== "merge" && opts.mode !== "skip") {
         console.error(`Invalid --mode "${opts.mode}"; expected "merge" or "skip"`);
         process.exit(EXIT_GENERAL_ERROR);
       }
 
       try {
-        const result = importMessagesJsonl(file, { mode: opts.mode });
+        const result = opts.format === "whatsapp"
+          ? importWhatsAppExport(file, opts.chat!)
+          : importMessagesJsonl(file, { mode: opts.mode });
 
         if (opts.json) {
           outputResult(result, { json: true });

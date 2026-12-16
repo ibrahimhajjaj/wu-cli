@@ -47,6 +47,27 @@ wu config allow 1234567890@s.whatsapp.net
 wu listen
 ```
 
+## Import group history from WhatsApp on Mac
+
+Use `wu groups list` to find the group JID. Allow collection for that group
+if needed, then import its ZIP or extracted `_chat.txt` into the local database.
+
+```bash
+wu config allow 120363111@g.us --mode read
+wu messages import "$HOME/Downloads/WhatsApp Chat.zip" --format whatsapp --chat 120363111@g.us
+wu messages search "meeting"
+```
+
+Choose the destination carefully. The transcript has no group ID. ZIP imports
+use `unzip` to read only `_chat.txt` (up to 128 MiB). Media files stay in the
+archive. Supported timestamps look like `[2025-01-02, 1:02:03 PM]` or
+`[2025-01-02, 13:02:03]` and use the computer's local time zone.
+
+Imports preserve display names but cannot identify your own messages or
+recover original message IDs. Reimporting the same transcript skips existing
+entries. Matching against previously collected messages requires the same
+group, second, sender name and text. Differences can leave duplicates.
+
 ## Commands
 
 ### Authentication
