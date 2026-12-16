@@ -198,3 +198,41 @@ describe("importMessagesJsonl - round trip", () => {
     assert.equal(store.getMessageCount(), 1);
   });
 });
+
+describe("Mac WhatsApp transcript import", () => {
+  const jid = "123456@g.us";
+  const file = join(home, "_chat.txt");
+
+  beforeEach(() => {
+    wipeMessages();
+    writeFileSync(join(home, "config.yaml"), "constraints:\n  chats:\n    '123456@g.us':\n      mode: read\n");
+  });
+
+  it("indexes multiline messages, repeated sends and system events exactly once", () => {
+    const line = "[2025-01-02, 12:01:02\u202fAM] Ada: morning: tea";
+    writeFileSync(file, [
+      "\ufeff" + line, line,
+      "\u200e[2025-01-02, 1:02:03 PM] Max: first line",
+      "second line with moonlight",
+      "[2025-01-02, 14:00:00] Group created",
+    ].join("\r\n"));
+    seedMessage({ id: "live", chat_jid: jid, sender_name: "Ada", body: "morning: tea",
+      timestamp: new Date(2025, 0, 2, 0, 1, 2).getTime() / 1000 });
+    assert.deepEqual(importMod.importWhatsAppExport(file, jid), { imported: 3, skipped: 1, invalid: 0 });
+    assert.deepEqual(importMod.importWhatsAppExport(file, jid), { imported: 0, skipped: 4, invalid: 0 });
+    const [row] = store.searchMessages("moonlight");
+    assert.equal(row.sender_name, "Max");
+    assert.equal(row.timestamp, new Date(2025, 0, 2, 13, 2, 3).getTime() / 1000);
+    assert.equal(row.body, "first line\nsecond line with moonlight");
+    assert.equal(store.searchMessages("created")[0].type, "system");
+    assert.equal(store.getMessageCount(), 4);
+  });
+
+  it("rejects blocked groups and malformed dates before writing", () => {
+    writeFileSync(file, "[2025-01-01, 10:00:00] Ada: hello\n[2025-02-31, 10:00:00] Ada: invalid");
+    assert.throws(() => importMod.importWhatsAppExport(file, "456@g.us"), /disabled/);
+    assert.throws(() => importMod.importWhatsAppExport(file, "*@g.us"), /group JID/);
+    assert.throws(() => importMod.importWhatsAppExport(file, jid), /timestamp/);
+    assert.equal(store.getMessageCount(), 0);
+  });
+});
